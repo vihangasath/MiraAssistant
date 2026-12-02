@@ -1,6 +1,6 @@
 """Per-model requests-per-minute limiter.
 
-The Gemini free tier allows ~15 RPM for flash-lite and 5 RPM for 2.5-flash. Without
+The Gemini free tier allows ~15 RPM for flash-lite and ~10 RPM for the flash models. Without
 this, concurrent eval cases (or a busy demo) get 429s and fail for reasons that have
 nothing to do with Mira. Limits are configurable: MIRA_RPM="model=limit,model=limit".
 """
@@ -12,7 +12,8 @@ import threading
 import time
 from collections import deque
 
-_DEFAULTS = {"gemini-3.1-flash-lite": 14, "gemini-3.5-flash": 9, "gemini-2.5-flash": 4, "gemini-3-flash-preview": 9}
+_DEFAULTS = {"gemini-3.1-flash-lite": 14, "gemini-3.5-flash-lite": 14, "gemini-3.5-flash": 9,
+             "gemini-3-flash-preview": 9}
 _WINDOW = 60.0
 
 

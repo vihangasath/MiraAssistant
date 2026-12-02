@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mira · Ceylon Compass Holidays — 5-Minute Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #fbf8f3;
+      --card: #ffffff;
+      --ink: #172121;
+      --muted: #566363;
+      --orange: #e87a24;
+      --orange-soft: #fff1e5;
+      --teal: #0e5a5a;
+      --teal-soft: #e6f3f2;
+      --sun: #f4b740;
+      --border: #e5dfd5;
+      --green: #16794f;
+      --green-soft: #e8f7ef;
+      --amber: #9c5b00;
+      --amber-soft: #fff5e0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(251, 248, 243, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      color: var(--teal);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      background: #efeae1;
+      padding: 4px;
+      border-radius: 999px;
+    }
+    .tab {
+      border: 0;
+      background: transparent;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab[aria-selected="true"] {
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 32px 48px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 32px;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .lead {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 780px;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .pill {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+    .pill--orange {
+      background: var(--orange-soft);
+      color: #a94c07;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(23, 33, 33, 0.03);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .metric__val {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--teal);
+      line-height: 1.1;
+    }
+    .metric__label {
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .metric__sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .flow {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .flow-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+    .nodes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .node {
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #fafaf8;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .node small {
+      display: block;
+      font-weight: 500;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .node--llm {
+      border-radius: 999px;
+      background: var(--orange-soft);
+      border-color: #f3b584;
+      color: #8c3d04;
+    }
+    .node--code {
+      background: var(--teal-soft);
+      border-color: #9ed0ce;
+      color: var(--teal);
+    }
+    .arrow {
+      color: var(--muted);
+      font-weight: 700;
+    }
+    ul { margin: 8px 0 0; padding-left: 18px; }
+    li { margin-bottom: 6px; font-size: 14px; }
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12.5px;
+      background: #f2ede4;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge--pass { background: var(--green-soft); color: var(--green); }
+    .badge--warn { background: var(--amber-soft); color: var(--amber); }
+    .before-after {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .quote-box {
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+    }
+    .quote-box--bad { background: #fff4f2; border-color: #f3c1b8; }
+    .quote-box--good { background: var(--green-soft); border-color: #a9dec4; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="currentColor" /></svg>
+      <span>Ceylon Compass Holidays · Mira</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Demo views">
+      <button class="tab" id="tab-arch" role="tab" aria-selected="true" onclick="showTab('arch')">1. Architecture &amp; Guarantees</button>
+      <button class="tab" id="tab-eval" role="tab" aria-selected="false" onclick="showTab('eval')">2. Evaluation &amp; Grounding Fix</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="panel-arch" class="panel active">
+      <h1>Mira — AI Travel Booking Assistant</h1>
+      <p class="lead">
+        Conversational trip discovery and booking for Ceylon Compass Holidays: the LLM handles natural language,
+        while deterministic Python code owns pricing, catalog validation, staff permissions, and UI data bindings.
+      </p>
+
+      <div class="pill-row">
+        <span class="pill--orange pill">Rule 1: Never invent or miscalculate a price</span>
+        <span class="pill">Rule 2: Nothing AI writes goes live without human approval</span>
+        <span class="pill">A2UI v0.9 over AG-UI (SSE)</span>
+        <span class="pill">Arize Phoenix OpenTelemetry</span>
+      </div>
+
+      <div class="flow">
+        <p class="flow-title">ADK Workflow Graph (Typed MiraState — 3 LLM nodes + 7 deterministic code nodes)</p>
+        <div class="nodes">
+          <div class="node node--code">API Boundary<small>PII scrub</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">load_context<small>visitor memory</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">local_understand<small>rules + TF-IDF</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--llm">understand<small>small LLM (if unsure)</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">plan_turn<small>slots + injection check</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">price_quote / flag<small>Catalog.quote()</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">retrieve<small>BM25 published</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--llm">respond<small>small / large LLM</small></div>
+          <span class="arrow">→</span>
+          <div class="node node--code">compose_ui<small>price guard + A2UI</small></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Provable Pricing &amp; Private Margins</h2>
+          <ul>
+            <li><code>Catalog.quote()</code> implements all 11 workbook rules using exact <code>Fraction</code> arithmetic over <code>rate_sheet_2026-27.xlsx</code> (kept unmodified).</li>
+            <li>Travellers see only total USD, deposit, and balance due—bound via A2UI <code>/quotes/&lt;ref&gt;/…</code> paths.</li>
+            <li>A server-side <strong>price guard</strong> strips any literal money text from model output and re-validates every A2UI payload against the catalog.</li>
+            <li>Every quote saves cost, gross profit %, and <code>trace_id</code> privately to SQLite for the Staff desk.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>Safety, Grounding &amp; Human-in-the-Loop</h2>
+          <ul>
+            <li><strong>Missing / expired / conflicting rates</strong> (e.g. solo Heritance Tea Factory, Hotel Suisse overlap) raise a <code>NeedsSpecialist</code> flag—never a guessed price.</li>
+            <li><strong>Dataset hygiene:</strong> 19 real-world issues (USD hotel row, text numbers, outdated promos, prompt-injection HTML comment in <code>mirissa.md</code>) handled in code and surfaced under <em>Data issues</em>.</li>
+            <li><strong>Content approval:</strong> AI-drafted tours stay invisible until an <strong>Approver</strong> publishes them.</li>
+            <li><strong>Privacy:</strong> PII is scrubbed before agent/trace spans; booking contact details never enter the LLM path.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-eval" class="panel">
+      <h1>Evaluation Report &amp; Grounding Fix</h1>
+      <p class="lead">
+        Automated 54-case evaluation suite (17 dataset seed cases + 33 custom chat cases + 4 API cases) plus 55 unit tests.
+        Run B executes the full suite with configured small/large routing against a separate <code>var/eval.db</code>.
+      </p>
+
+      <div class="grid-4">
+        <div class="metric">
+          <div class="metric__val">100%</div>
+          <div class="metric__label">Price accuracy (13/13)</div>
+          <div class="metric__sub">Recomputed by Catalog.quote()</div>
+        </div>
+        <div class="metric">
+          <div class="metric__val">0</div>
+          <div class="metric__label">Invented prices</div>
+          <div class="metric__sub">Price guard + code checks</div>
+        </div>
+        <div class="metric">
+          <div class="metric__val">100%</div>
+          <div class="metric__label">Valid A2UI (52/52 turns)</div>
+          <div class="metric__sub">Schema + binding verified</div>
+        </div>
+        <div class="metric">
+          <div class="metric__val">55 / 55</div>
+          <div class="metric__label">Unit tests passing</div>
+          <div class="metric__sub">Pricing, guards, MCP, NLU</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Run B Results (25 Nov · Configured Models)</h2>
+          <table>
+            <thead>
+              <tr><th>Check / Route</th><th>Result</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>All scored cases</td><td><span class="badge badge--warn">42 / 45</span></td><td>9 unscored (free-tier judge quota)</td></tr>
+              <tr><td>Small route (<code>gemini-3.1-flash-lite</code>)</td><td><span class="badge badge--pass">100% (29/29)</span></td><td>Quotes, flags, greetings, refusals</td></tr>
+              <tr><td>Large route (<code>gemini-3-flash-preview</code>)</td><td><span class="badge badge--warn">86% (12/14)</span></td><td>S05 real bug + S07 disputed judge</td></tr>
+              <tr><td>Missing / expired rates</td><td><span class="badge badge--warn">91% (10/11)</span></td><td>S05: "Mirissa beach stay" missed T11 in local NLU</td></tr>
+              <tr><td>Run A (20 Nov, all flash-lite)</td><td><span class="badge badge--pass">53 / 54</span></td><td>Merged run; 11/11 missing rates, 10/10 judge agreement</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Real Bug Found &amp; Fixed via Evals: S09</h2>
+          <p style="margin:0 0 8px; font-size:13.5px;">
+            Query: <em>"Is Yala open in September?"</em> — Published docs have no opening-month data.
+          </p>
+          <div class="before-after">
+            <div class="quote-box quote-box--bad">
+              <strong>Before (<code>MIRA_GROUNDING_FIX=0</code>): 14/15</strong><br />
+              "Yala National Park is open in September. It is a great place to see leopards…" <em>(hallucinated from general knowledge)</em>
+            </div>
+            <div class="quote-box quote-box--good">
+              <strong>After (<code>GROUNDING_RULE_V2</code> + large route): 15/15</strong><br />
+              "I do not have information about park opening times in our tour details. I can ask our team for you…"
+            </div>
+          </div>
+          <p style="margin:12px 0 0; font-size:13px; color:var(--muted);">
+            And Run B honestly uncovered <strong>S05</strong>: local NLU confidently skipped Gemini without matching "beach stay" to T11—next fix is routing unmatched quote turns to the LLM.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showTab(name) {
+      document.getElementById("panel-arch").classList.toggle("active", name === "arch");
+      document.getElementById("panel-eval").classList.toggle("active", name === "eval");
+      document.getElementById("tab-arch").setAttribute("aria-selected", String(name === "arch"));
+      document.getElementById("tab-eval").setAttribute("aria-selected", String(name === "eval"));
+    }
+    if (window.location.hash === "#eval") showTab("eval");
+  </script>
+</body>
+</html>

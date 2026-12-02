@@ -6,10 +6,11 @@ from datetime import date
 
 import pytest
 
-from mira.agents.nodes import _strip_money
+from mira.agents.nodes import _strip_money, load_context
 from mira.catalog import Catalog
 from mira.permissions import can
 from mira.privacy import scrub
+from mira.ui.builder import TurnUIData, build_messages
 from mira.ui.catalog import CATALOG_ID, UIValidationError, validate_messages
 
 REF = "ENQ-ABC123"
@@ -119,3 +120,47 @@ def test_roles():
     assert can(agent, "draft_content") and not can(agent, "publish_content")
     assert can(approver, "publish_content") and can(approver, "edit_pricing_rules")
     assert not can(None, "view_enquiries")
+
+
+def test_booking_form_does_not_append_price_breakdown(catalog):
+    quote = {
+        "quote_ref": REF,
+        "tour_name": "Kandy City Tour",
+        "start_date": "2027-01-10",
+        "end_date": "2027-01-10",
+        "adults": 2,
+        "children": 0,
+        "infants": 0,
+        "price_usd": 315,
+        "deposit_usd": 315,
+        "balance_usd": 0,
+        "pay_in_full": True,
+    }
+    msgs = build_messages(catalog, [{"component": "BookingForm"}], TurnUIData(surface_id="s1", quote=quote), "Please enter your details.")
+    comps = [c["component"] for m in msgs if "updateComponents" in m for c in m["updateComponents"]["components"]]
+    assert "BookingForm" in comps
+    assert "PriceBreakdown" not in comps
+
+    msgs_default = build_messages(catalog, [], TurnUIData(surface_id="s2", quote=quote), "Here is your price.")
+    comps_default = [c["component"] for m in msgs_default if "updateComponents" in m for c in m["updateComponents"]["components"]]
+    assert "PriceBreakdown" in comps_default
+
+
+def test_load_context_clears_booked_quote(tmp_path, monkeypatch):
+    from mira.store.db import Store
+
+    store = Store(tmp_path / "test.db")
+    monkeypatch.setattr("mira.agents.nodes.get_store", lambda: store)
+    ref = store.create_enquiry(
+        visitor_id="v-1", kind="quote", tour_id="T02", tour_name="Kandy City Tour",
+        request={"tour_id": "T02"}, trace_id=None, status="new", price_usd=315, deposit_usd=315,
+    )
+    store.update_enquiry(ref, status="booked", booking_ref="CCH-123456")
+    quote = {"quote_ref": ref, "start_date": "2027-01-10"}
+    store.save_profile("v-1", {"trip": {"adults": 2}, "last_quote": quote})
+
+    class _Ctx:
+        state = {"transcript": [], "trip": {}, "last_quote": quote}
+
+    ev = load_context(_Ctx(), visitor_id="v-1")
+    assert ev.actions.state_delta["last_quote"] is None

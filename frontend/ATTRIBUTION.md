@@ -6,7 +6,9 @@ illustrations or image models are used.
 
 ## Photos (Wikimedia Commons)
 Listed with author, licence and source page in `src/photos.ts` and under "Photo credits" in the site footer.
-Licences are CC BY-SA 3.0/4.0 or CC0; CC BY-SA requires the attribution shown in the footer. The images are
+Each tour's gallery page (`/tours/<id>`) shows 3–5 photos per place, from the same source; those pages credit
+their photos under "Photo credits" and the footer lists them all.
+Licences are CC BY 2.0/3.0/4.0, CC BY-SA 3.0/4.0 or CC0; CC BY and CC BY-SA require the attribution shown in the footer. The images are
 loaded from Wikimedia's thumbnail CDN at 960 px. If one fails to load (for example offline), the original
 illustration for that place is shown instead.
 

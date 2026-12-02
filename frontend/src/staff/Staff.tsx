@@ -1,13 +1,13 @@
 // Staff page: plain, same tokens, no illustrations (UI-DESIGN.md §6).
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { storage } from "../brand";
+import { Enquiries, Outbox } from "./Enquiries";
 
 const store = storage();
 const DEMO_USERS = [
   { token: "demo-agent-token", label: "Nimal Perera – Sales agent" },
   { token: "demo-approver-token", label: "Ayesha Fernando – Content approver" },
 ];
-const STATUSES = ["new", "needs_specialist", "contacted", "quoted", "booked", "payment_failed", "needs_follow_up", "closed"];
 
 async function api(path: string, token: string, init: RequestInit = {}) {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", "X-Staff-Token": token, ...(init.headers ?? {}) } });
@@ -19,7 +19,8 @@ async function api(path: string, token: string, init: RequestInit = {}) {
 export function Staff({ onSignOut }: { onSignOut?: () => void } = {}) {
   const [token, setToken] = useState<string>(() => store.get("mira.staff_token") ?? "");
   const [me, setMe] = useState<any>(null);
-  const [tab, setTab] = useState<"enquiries" | "content" | "issues" | "pricing">("enquiries");
+  const [tab, setTab] = useState<"enquiries" | "outbox" | "content" | "issues" | "pricing">("enquiries");
+  const call = useCallback((path: string, init?: RequestInit) => api(path, token, init), [token]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,80 +51,17 @@ export function Staff({ onSignOut }: { onSignOut?: () => void } = {}) {
         </div>
       </div>
       <div className="tabs" role="tablist">
-        {(["enquiries", "content", "issues", "pricing"] as const).map((t) => (
+        {(["enquiries", "outbox", "content", "issues", "pricing"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {{ enquiries: "Enquiries", content: "Content approvals", issues: "Data issues", pricing: "Pricing rules" }[t]}
+            {{ enquiries: "Enquiries & bookings", outbox: "Outbox", content: "Content approvals", issues: "Data issues", pricing: "Pricing rules" }[t]}
           </button>
         ))}
       </div>
-      {tab === "enquiries" && <Enquiries token={token} />}
+      {tab === "enquiries" && <Enquiries api={call} me={me} />}
+      {tab === "outbox" && <Outbox api={call} />}
       {tab === "content" && <Content token={token} me={me} />}
       {tab === "issues" && <Issues token={token} />}
       {tab === "pricing" && <Pricing token={token} me={me} />}
-    </div>
-  );
-}
-
-function Enquiries({ token }: { token: string }) {
-  const [rows, setRows] = useState<any[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const load = () => api("/api/staff/enquiries", token).then(setRows).catch(() => setRows([]));
-  useEffect(() => { load(); }, []);
-  const update = async (id: string, body: Record<string, string>) => { await api(`/api/staff/enquiries/${id}`, token, { method: "PATCH", body: JSON.stringify(body) }); load(); };
-  return (
-    <div className="panel">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-        <p style={{ margin: 0 }}>{rows.length} enquiries. Costs and margins are visible to staff only.</p>
-        <button className="link-button" onClick={load}>Refresh</button>
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Ref</th><th>Created</th><th>Kind</th><th>Tour / request</th><th>Price</th><th>Deposit</th><th>Cost</th><th>GP %</th><th>Status</th><th>Trace</th><th></th></tr></thead>
-          <tbody>
-            {rows.length === 0 && <tr><td colSpan={11} className="empty-row">No enquiries yet. Quotes and specialist requests from the chat appear here.</td></tr>}
-            {rows.map((r) => (
-              <Fragment key={r.id}>
-                <tr>
-                  <td>{r.id}</td>
-                  <td>{new Date(r.created_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td>
-                  <td>{r.kind}</td>
-                  <td>{r.tour_name ?? "—"}<br /><span style={{ color: "var(--muted)" }}>{r.request?.start_date ?? ""} {r.request?.adults ? `· ${r.request.adults} ad` : ""}{r.request?.child_ages?.length ? ` · kids ${r.request.child_ages.join(",")}` : ""}</span></td>
-                  <td>{r.price_usd != null ? `USD ${r.price_usd.toLocaleString()}` : "—"}</td>
-                  <td>{r.deposit_usd != null ? `USD ${r.deposit_usd.toLocaleString()}` : "—"}</td>
-                  <td>{r.cost_usd != null ? `USD ${r.cost_usd.toFixed(2)}` : "—"}</td>
-                  <td>{r.gross_profit_pct != null ? `${r.gross_profit_pct}%` : "—"}</td>
-                  <td>
-                    <label className="visually-hidden" htmlFor={`st-${r.id}`}>Status</label>
-                    <select id={`st-${r.id}`} value={r.status} onChange={(e) => update(r.id, { status: e.target.value })}>
-                      {STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-                    </select>
-                  </td>
-                  <td>{r.trace_url ? <a href={r.trace_url} target="_blank" rel="noreferrer">trace</a> : "—"}</td>
-                  <td><button className="link-button" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>{open === r.id ? "Hide" : "Details"}</button></td>
-                </tr>
-                {open === r.id && (
-                  <tr>
-                    <td colSpan={11}>
-                      <div className="stack">
-                        {r.flag_reasons && (<div><strong>Why no price:</strong><ul>{r.flag_reasons.map((f: any, i: number) => <li key={i}><code>{f.code}</code> {f.detail}</li>)}</ul></div>)}
-                        {r.staff_quote && (<div><strong>Cost lines (LKR):</strong> {Object.entries(r.staff_quote.cost_lines_lkr).map(([k, v]) => `${k} ${Number(v).toLocaleString()}`).join(" · ")} · vehicle {r.staff_quote.vehicle} · margin {r.staff_quote.margin * 100}%</div>)}
-                        {r.request?.summary && <div><strong>Request:</strong> {r.request.summary}</div>}
-                        {r.contact && <div><strong>Contact:</strong> {r.contact.full_name} · {r.contact.email}{r.contact.phone ? ` · ${r.contact.phone}` : ""}</div>}
-                        {r.booking_ref && <div><strong>Booking:</strong> {r.booking_ref}</div>}
-                        <label className="field"><span>Notes</span>
-                          <textarea value={notes[r.id] ?? r.notes ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
-                        </label>
-                        <div><button className="btn btn--primary" onClick={() => update(r.id, { notes: notes[r.id] ?? r.notes ?? "" })}>Save notes</button></div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

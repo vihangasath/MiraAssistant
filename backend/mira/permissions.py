@@ -6,8 +6,10 @@ from fastapi import Header, HTTPException
 from mira.store.db import get_store
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "agent": {"view_enquiries", "edit_enquiries", "view_issues", "draft_content", "view_content"},
+    "agent": {"view_enquiries", "edit_enquiries", "view_issues", "draft_content", "view_content",
+              "send_emails", "manage_bookings"},
     "approver": {"view_enquiries", "edit_enquiries", "view_issues", "draft_content", "view_content",
+                 "send_emails", "manage_bookings", "cancel_bookings",
                  "publish_content", "reject_content", "edit_pricing_rules"},
 }
 

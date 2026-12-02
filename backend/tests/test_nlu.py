@@ -52,6 +52,29 @@ def test_hard_turns_fall_back_to_llm():
         assert understand_locally(t, True, PUB, CAT, TODAY).understanding is None
 
 
+def test_s05_natural_tour_names_are_matched():
+    pub = PUB | {"T11", "T12"}
+    r = understand_locally("The Mirissa beach stay for two adults from 20 January 2027, how much?", False, pub, CAT, TODAY)
+    assert r.understanding and r.understanding["tour_id"] == "T11"
+    assert extract("the galle walking tour", pub, CAT, TODAY).tour_id == "T04"
+
+
+def test_unmatched_tour_name_in_price_request_goes_to_llm():
+    # Yala is on two tours (T12, T13): the rules must not guess, and must not price "no tour" either.
+    for t in ("Price for the Yala wildlife tour for 2 adults on 10 March 2027",
+              "How much is the Nuwara Eliya train trip for 2 adults on 10 March 2027?"):
+        r = understand_locally(t, False, PUB | {"T12"}, CAT, TODAY)
+        assert r.understanding is None and "could not match" in r.reason
+    # A generic request with no named product stays local.
+    assert understand_locally("How much is a day trip for 2 adults on 10 March 2027?", False, PUB, CAT, TODAY).understanding
+
+
+def test_fallback_model_is_not_a_routed_model():
+    from mira.config import settings
+    assert settings.model_fallback not in (settings.model_small, settings.model_large)
+    assert "2.5-flash" not in (settings.model_fallback, settings.model_judge)   # retired for new API users
+
+
 def test_classifier_heldout_accuracy():
     r = train.evaluate(intent.get_model(), threshold=0.5)
     assert r["correct"] / r["covered"] >= 0.95 and r["covered"] / r["n"] >= 0.7

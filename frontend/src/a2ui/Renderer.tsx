@@ -11,6 +11,8 @@ export interface RenderCtx {
   onAction: (action: UiAction) => void;
   visitorId: string;
   disabled: boolean;
+  bookedQuotes?: Record<string, string>;
+  onBooked?: (quoteRef: string, bookingRef?: string) => void;
 }
 
 const usd = (n: unknown) =>
@@ -125,6 +127,9 @@ function PriceBreakdown({ n, ctx }: { n: ComponentNode; ctx: RenderCtx }) {
   const price = resolve(ctx.surface, n.price_usd);
   const deposit = resolve(ctx.surface, n.deposit_usd);
   const balance = resolve(ctx.surface, n.balance_usd);
+  const isBooked = !!ctx.bookedQuotes && n.quote_ref in ctx.bookedQuotes;
+  const bookingRef = ctx.bookedQuotes?.[n.quote_ref];
+  const actions = (n.actions as UiAction[]).filter((a) => !(isBooked && a.name === "start_booking"));
   return (
     <section className="card card--wide accent-sun" aria-label={`Price for ${n.tour_title}`}>
       <h3>{n.tour_title}</h3>
@@ -138,11 +143,17 @@ function PriceBreakdown({ n, ctx }: { n: ComponentNode; ctx: RenderCtx }) {
         {!n.pay_in_full && (<><dt>Balance due {niceDate(n.balance_due)}</dt><dd>{usd(balance)}</dd></>)}
       </dl>
       <p className="muted">Private tour, includes everything listed on the tour page. Quote reference {n.quote_ref}.</p>
-      <div className="actions">
-        {(n.actions as UiAction[]).map((a) => (
-          <button key={a.name} className="btn btn--primary" disabled={ctx.disabled} onClick={() => ctx.onAction(a)}>{actionLabel(a)}</button>
-        ))}
-      </div>
+      {isBooked ? (
+        <div className="actions">
+          <span className="status status--booked">Booked{bookingRef ? ` · ${bookingRef}` : ""}</span>
+        </div>
+      ) : actions.length > 0 ? (
+        <div className="actions">
+          {actions.map((a) => (
+            <button key={a.name} className="btn btn--primary" disabled={ctx.disabled} onClick={() => ctx.onAction(a)}>{actionLabel(a)}</button>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -272,6 +283,7 @@ function BookingForm({ n, ctx }: { n: ComponentNode; ctx: RenderCtx }) {
     try {
       const res = await fetch("/api/booking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await res.json().catch(() => null);
+      if (data?.ok) ctx.onBooked?.(n.quote_ref, data.booking_ref);
       setResult(data && typeof data.ok === "boolean" ? data : { ok: false, title: "We couldn't finish your booking", message: "Nothing has been charged. Please try again, or ask our team for a payment link.", next_steps: ["Try again"] });
     } catch {
       setResult({ ok: false, title: "We couldn't reach our booking system", message: "Nothing has been charged. Please check your connection and try again.", next_steps: ["Try again"] });

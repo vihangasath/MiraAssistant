@@ -42,7 +42,7 @@ unsure, the intent needs free-text reading (custom trips, services, vague reques
 ### Tests and evaluations
 
 ```bash
-cd backend && uv run pytest                                      # 48 unit tests (pricing, guards, MCP)
+cd backend && uv run pytest                                      # 68 unit tests (pricing, guards, NLU, MCP, staff workflow)
 ```
 
 ```bash
@@ -76,10 +76,11 @@ cd frontend && npm install && npm run dev                        # http://localh
 | `MIRA_TODAY` | `2026-11-19` | "Today" for pricing, deposits and expiry. Eval expectations assume 19 Nov 2026. |
 | `MIRA_MODEL_SMALL` | `gemini-3.1-flash-lite` | Simple turns: understanding, greetings, quotes, flags, refusals |
 | `MIRA_MODEL_LARGE` | `gemini-3-flash-preview` | Free-text grounded answers, multi-day and custom planning, content drafting |
-| `MIRA_MODEL_FALLBACK` | `gemini-2.5-flash` | Used automatically if the routed model errors (503/504) or its daily quota is used up |
+| `MIRA_MODEL_FALLBACK` | `gemini-3.5-flash-lite` | Used automatically if the routed model errors (503/504) or its daily quota is used up. Must differ from the small and large models. (`gemini-2.5-flash`, the earlier default, was retired for new API users in November 2026.) |
 | `MIRA_RPM` | see `mira/ratelimit.py` | Per-model requests-per-minute limits, e.g. `gemini-3.1-flash-lite=14` |
-| `MIRA_MODEL_JUDGE` | `gemini-2.5-flash` | LLM judge in the eval suite |
+| `MIRA_MODEL_JUDGE` | `gemini-3-flash-preview` | LLM judge in the eval suite (a flash-lite judge gave false negatives) |
 | `MIRA_GROUNDING_FIX` | `1` | `0` reproduces the behaviour before the fix described in §6 |
+| `MIRA_SMTP_HOST` (+ `_PORT`, `_USER`, `_PASSWORD`, `MIRA_MAIL_FROM`) | empty | Staff e-mails to travellers. Empty = saved to the staff page's Outbox only (demo mode) |
 
 ---
 
@@ -153,6 +154,8 @@ The catalog `https://ceyloncompass.example/a2ui/catalogs/mira/v1.json` (`backend
 - A2UI messages travel in AG-UI `CUSTOM` events named `a2ui`. Text arrives as `TEXT_MESSAGE_*` events, and progress as `STEP_*` events.
 - Styling comes from `brand/brand_pack.json`: `frontend/src/brand.ts` fetches it from `/api/brand` and applies its colours, Inter font, type scale, radii and card width as CSS variables (the CSS defaults match it, so nothing flashes). The layout works on mobile and desktop. There are light and dark themes: the theme follows the system setting, and the moon/sun button in the header overrides it. Cards stay white in both themes, as the brand pack says. Dark-mode colours other than the brand-pack values are my own derivation; every text pair passes WCAG AA.
 - **Voice chat** (`frontend/src/chat/voice.ts`): the mic button in the input turns speech into text with the browser's Web Speech API, and that text is sent exactly like typed text, so it goes through the same scrubbing, pricing and UI validation. The speaker button makes Mira read her replies aloud. If you start with the mic, the conversation is hands-free: Mira answers aloud and then listens again until you tap the mic or stay silent. Mira's spoken price is read from the quote bound into the PriceBreakdown card, never from model text. No audio reaches our backend.
+- **Tour cards.** The home page shows 4 tours a row on wide screens (3 on laptops, 2 on tablets, 1 on phones), each with a photo, the places, a one-line description from its published page and two buttons: *Book now* starts the chat with "I'd like to book the …", *Photos & details* opens the gallery.
+- **Tour galleries.** Clicking a tour's photo, name or *Photos & details* opens `/tours/<id>`: a photo gallery of every place the tour visits (with a full-screen viewer), the published tour text from `GET /api/tours/<id>` (published content only, any line mentioning money removed), and a closing choice: *Yes, book this tour* starts the chat with "I'd like to book the …", and *Not now* returns to the tour grid.
 - The home page's tour grid never shows prices. The tour pages' "from" prices disagree with the rate workbook, so a price only ever appears as a quote in the chat.
 
 ---
@@ -213,7 +216,7 @@ The dataset is used unchanged. The loaders record each problem, and the staff pa
 | 4 | Answer from content only | BM25 over published, cleaned content; grounding rule; cited sources; "I don't have that – shall I ask our team?" |
 | 5 | Correct prices | §3; prices are bound from the stored quote, and a price guard strips money from model text |
 | 6 | Missing or expired rates | `NeedsSpecialist` with reason codes → SpecialistHandoff + staff flag |
-| 7 | Private enquiries | Every quote and flag goes into `enquiries` (cost, price, GP%, trace ID). The staff page has notes, status and trace links |
+| 7 | Private enquiries | Every quote and flag goes into `enquiries` (cost, price, GP%, trace ID). The staff page is a work queue: stages (needs action / waiting on traveller / confirmed / done), assignment, internal notes, an activity timeline and trace links. Actions come from `mira/workflow.py` and follow the booking life cycle: confirm a paid booking, send a payment link after a declined card, reply to specialist requests, record payment, mark completed, cancel (paid bookings: Approver only), close and reopen. Each can e-mail the traveller from a template filled from the stored quote; e-mails go to SMTP or, by default, the Outbox tab |
 | 8 | Approve AI-written content | `content_drafter` agent → draft. `publish_content` permission (Approver only) is checked in code. Drafts are never indexed; publishing reloads the index |
 | – | Mock booking and payment | `/api/booking`: personal details go straight to the enquiry row, never to the LLM or traces. Failures are friendly messages with next steps |
 | Bonus | MCP server | `backend/mira/mcp_server.py`. Same `Catalog.quote()` and enquiry table |
@@ -249,7 +252,7 @@ mine in `evals/cases/mira_cases.jsonl`, and 4 API-level cases. At least 7 are mu
 
 ### Latest results ([`evals/reports/latest.md`](evals/reports/latest.md))
 
-Run on 2026-11-20 with every role on `gemini-3.1-flash-lite`, because the free-tier daily caps on the other models were used up that day. That makes it a fair test of Mira's logic but not of the small/large routing.
+Run on 2026-11-27 with the configured models: small `gemini-3.1-flash-lite`, large `gemini-3-flash-preview`, judge `gemini-3-flash-preview`.
 
 | Target | Goal | Result |
 |---|---|---|
@@ -257,19 +260,19 @@ Run on 2026-11-20 with every role on `gemini-3.1-flash-lite`, because the free-t
 | Invented prices | 0 | **0** |
 | Missing / expired rates handled | 100% | **100%** (11/11: flag raised, specialist message, no price) |
 | A2UI payload valid | 100% | **100%** (61/61 turns) |
-| All cases | – | **53/54** |
-
-The one failure (M33) is an LLM-judge false negative: it read "day-tour options **or** a traveller picker" as requiring both. The code checks for that case pass.
+| Per model route | – | small **100%** (35/35), large **100%** (17/17) |
+| All cases | – | **54/54** |
 
 Judge agreement with my 10 hand labels: **10/10** ([`judge_agreement.md`](evals/reports/judge_agreement.md)). All 10 labels were "pass", so this does not yet test whether the judge catches failures; see the notes in that file.
 
+**Fixed on 27 November** (found by a full run that day):
+- `gemini-2.5-flash` was retired for new API users. It was both Mira's fallback model (so a 503 on the main model failed the turn) and the judge. They are now `gemini-3.5-flash-lite` and `gemini-3-flash-preview`.
+- **S05.** "The Mirissa beach stay" was not matched to tour T11, so the local understanding step priced no tour and showed suggestions instead of the specialist flag. I added aliases for common wordings. A price request that names a tour the rules can't match ("the Yala wildlife tour") now goes to Gemini instead of guessing.
+- The eval suite now records errors in Mira's turns inside API cases (A01–A04). An outage used to make A04 fail, or pass a check vacuously.
+- A `gemini-3.1-flash-lite` judge gave false negatives (M20, M22), so the judge stays on a larger model.
+
 Other limits on these numbers:
 - **Requirement 2 rests on one case.** It is covered by a single multi-turn case (M17), plus API cases for enquiries and approvals.
-- **Per-route figures are not meaningful yet.** The per-route table needs a run with the routed models; re-run it after the daily quota resets:
-
-```bash
-cd backend && uv run python ../evals/run_evals.py
-```
 
 ### A real problem found through the evals
 

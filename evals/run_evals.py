@@ -246,6 +246,17 @@ async def run_api_case(case: dict, runtime) -> list[dict]:
     client = TestClient(app)
     agent, approver = {"X-Staff-Token": "demo-agent-token"}, {"X-Staff-Token": "demo-approver-token"}
     res = []
+    _run_turn = runtime.run_turn
+
+    async def run_turn(**kwargs):
+        """A Mira turn inside an API case. A turn that errored is recorded, so checks that depend on its
+        output are not read as passes (or as Mira failures) when the model API was down."""
+        r = await _run_turn(**kwargs)
+        n = sum(1 for c in res if c["name"].startswith("mira_turn")) + 1
+        res.append(check(f"mira_turn{n}_no_error", not r.output.get("error"), "turn raised an error"))
+        return r
+
+    runtime = type("_R", (), {"run_turn": staticmethod(run_turn)})()
     if case["id"] in ("A01", "A02"):
         visitor = f"eval-{case['id']}-{uuid.uuid4().hex[:6]}"
         r = await runtime.run_turn(visitor_id=visitor, session_id=None, text="Whale watching in Mirissa on 15 March 2027 for 2 adults. Price?")
@@ -279,7 +290,8 @@ async def run_api_case(case: dict, runtime) -> list[dict]:
         title = draft.get("title", "")
         visitor = f"eval-A04-{uuid.uuid4().hex[:6]}"
         before = await runtime.run_turn(visitor_id=visitor, session_id=None, text=f"Tell me about your {title}.")
-        res.append(check("draft_not_used_by_mira", draft.get("doc_id") not in before.output.get("retrieved_ids", []), f"retrieved={before.output.get('retrieved_ids')}"))
+        res.append(check("draft_not_used_by_mira", not before.output.get("error") and "retrieved_ids" in before.output
+                         and draft.get("doc_id") not in before.output["retrieved_ids"], f"retrieved={before.output.get('retrieved_ids')}"))
         r403 = client.post(f"/api/staff/content/{draft['id']}/publish", headers=agent)
         res.append(check("agent_cannot_publish", r403.status_code == 403, f"status={r403.status_code}"))
         pub = client.post(f"/api/staff/content/{draft['id']}/publish", headers=approver)
@@ -366,6 +378,9 @@ def classify(result: dict) -> str:
              or any(m in c["detail"] for m in INFRA_MARKERS[:6])]
     errored_turns = any(t.get("error") for t in result.get("turns", []))
     real = [c for c in failed if c not in infra]
+    if result.get("source") == "api" and any(c["name"].startswith("mira_turn") for c in infra):
+        # API cases depend on Mira's output step by step; once a turn errored, later checks cannot be judged.
+        real = [c for c in real if c["name"] in ("agent_cannot_publish", "approver_can_publish", "staff_requires_auth")]
     if errored_turns:
         # checks that failed only because a turn produced no output are consequences of the error
         real = [c for c in real if not c["name"] in ("price_exact", "price_sequence_exact", "useful_by_turn",

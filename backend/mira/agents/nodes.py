@@ -74,6 +74,7 @@ def load_context(ctx: Context, visitor_id: str | None = None, ui_action: dict | 
     delta: dict = {"understanding": None, "plan": None, "pricing": None, "retrieved": [], "handoff": None,
                    "reply": None, "turn_output": None, "candidates": []}
     trip = _trip(ctx)
+    last = ctx.state.get("last_quote")
     if not ctx.state.get("transcript") and visitor_id:
         profile = get_store().get_profile(visitor_id)
         if profile:
@@ -87,6 +88,10 @@ def load_context(ctx: Context, visitor_id: str | None = None, ui_action: dict | 
                 last = None
             trip = {**saved, **trip}
             delta["last_quote"] = last
+    if last and last.get("quote_ref"):
+        enq = get_store().get_enquiry(last["quote_ref"])
+        if enq and enq.get("status") == "booked":
+            delta["last_quote"] = None
     if ui_action:
         name, c = ui_action.get("name"), ui_action.get("context") or {}
         if name in ("get_quote", "show_itinerary", "send_enquiry") and c.get("tour_id"):

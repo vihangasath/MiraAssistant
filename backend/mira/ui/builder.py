@@ -167,7 +167,7 @@ def build_messages(catalog: Catalog, plan: list[dict], data: TurnUIData, reply_t
     # Deterministic guarantees that do not depend on the LLM's plan:
     if data.handoff and not any(c["component"] in ("SpecialistHandoff", "EnquiryForm") for c in components):
         add({"id": "handoff", "component": "SpecialistHandoff", **{k: data.handoff[k] for k in ("reference", "title", "message")}})
-    if data.quote and not any(c["component"] == "PriceBreakdown" for c in components):
+    if data.quote and not any(c["component"] in ("PriceBreakdown", "BookingForm") for c in components):
         return build_messages(catalog, [*(plan or []), {"component": "PriceBreakdown"}], data, reply_text, quick_replies)
     if data.notice:
         add({"id": "notice", "component": "Notice", **data.notice})

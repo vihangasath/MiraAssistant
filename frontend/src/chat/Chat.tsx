@@ -7,7 +7,7 @@ import { storage } from "../brand";
 import { S } from "../strings";
 import { TOURS, TOUR_FILTERS } from "../tours";
 import { DestinationPhoto } from "../destinations";
-import { PHOTOS } from "../photos";
+import { allPhotos } from "../photos";
 
 interface ChatMessage {
   id: string;
@@ -59,7 +59,9 @@ function getVisitorId(): string {
   return id;
 }
 
-export function Chat() {
+export function Chat({ initialText, onInitialSent, onOpenTour }: {
+  initialText?: string | null; onInitialSent?: () => void; onOpenTour: (tourId: string) => void;
+}) {
   const [visitorId, setVisitorId] = useState(getVisitorId);
   const [threadId, setThreadId] = useState(() => `t-${crypto.randomUUID()}`);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -67,6 +69,7 @@ export function Chat() {
   const [step, setStep] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [trip, setTrip] = useState<TripSummary>({});
+  const [bookedQuotes, setBookedQuotes] = useState<Record<string, string>>({});
   const [tripOpen, setTripOpen] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [tripPulse, setTripPulse] = useState(false);
@@ -146,12 +149,27 @@ export function Chat() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (initialText) return; // arriving with a request from a gallery: that turn greets them instead
     fetch(`/api/visitor/${visitorId}`).then((r) => r.json()).then((d) => {
       if (d?.profile?.last_quote || d?.profile?.trip?.adults) {
         send({ action: { name: "send_text", context: { text: "Hello again" } }, hideUser: true });
       }
     }).catch(() => undefined);
   }, [visitorId, send]);
+
+  // "Yes, book this tour" on a gallery page starts the chat with that request.
+  const initialDone = useRef(false);
+  useEffect(() => {
+    if (!initialText || initialDone.current) return;
+    initialDone.current = true;
+    onInitialSent?.();
+    send({ text: initialText });
+  }, [initialText, onInitialSent, send]);
+
+  // Coming back from a gallery: land on the tour grid, not the top of the page.
+  useEffect(() => {
+    if (window.location.hash === "#tours") document.getElementById("explore-title")?.scrollIntoView({ block: "start" });
+  }, []);
 
   const onAction = (action: UiAction) => {
     if (action.name === "send_text") send({ text: String(action.context?.text ?? "") });
@@ -165,6 +183,7 @@ export function Chat() {
     setThreadId(`t-${crypto.randomUUID()}`);
     setMessages([]);
     setTrip({});
+    setBookedQuotes({});
   };
 
   const empty = messages.length === 0;
@@ -253,15 +272,30 @@ export function Chat() {
           <ul className="trip-grid">
             {shown.map((t, i) => (
               <li key={t.title}>
-                <button className={`trip-card tone-${i % 5}`} onClick={() => send({ text: `Tell me about the ${t.title}.` })} disabled={busy}>
-                  <span className="trip-card__badge">{t.duration}</span>
-                  <span className="trip-card__art"><DestinationPhoto name={t.art ?? t.places.split(" · ")[0]} /></span>
-                  <span className="trip-card__body">
-                    <strong>{t.title}</strong>
+                <article className={`trip-card tone-${i % 5}`}>
+                  <a className="trip-card__media" href={`/tours/${t.id}`} onClick={(e) => { e.preventDefault(); onOpenTour(t.id); }} tabIndex={-1} aria-hidden="true">
+                    <span className="trip-card__badge">{t.duration}</span>
+                    <span className="trip-card__art"><DestinationPhoto name={t.art ?? t.places.split(" · ")[0]} /></span>
+                  </a>
+                  <div className="trip-card__body">
+                    <h3 className="trip-card__title">
+                      <a href={`/tours/${t.id}`} onClick={(e) => { e.preventDefault(); onOpenTour(t.id); }}>{t.title}</a>
+                    </h3>
                     <span className="trip-card__meta">{t.places}</span>
-                    <span className="trip-card__price">Ask Mira for a price</span>
-                  </span>
-                </button>
+                    <p className="trip-card__desc">{t.blurb}</p>
+                    <div className="trip-card__actions">
+                      <button className="btn btn--primary" disabled={busy} onClick={() => send({ text: `I'd like to book the ${t.title}.` })}
+                        aria-label={`Book the ${t.title}`}>
+                        Book now
+                      </button>
+                      <a className="trip-card__more" href={`/tours/${t.id}`} onClick={(e) => { e.preventDefault(); onOpenTour(t.id); }}
+                        aria-label={`Photos and details: ${t.title}`}>
+                        Photos & details
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                      </a>
+                    </div>
+                  </div>
+                </article>
               </li>
             ))}
           </ul>
@@ -274,8 +308,8 @@ export function Chat() {
           <details className="credits">
             <summary>Photo credits</summary>
             <ul>
-              {Object.entries(PHOTOS).filter(([k]) => k !== "hikkaduwa").map(([k, p]) => (
-                <li key={k}>
+              {allPhotos().map((p) => (
+                <li key={p.src}>
                   <a href={p.page} target="_blank" rel="noreferrer">{p.alt}</a> by {p.author}, {p.licenseUrl ? <a href={p.licenseUrl} target="_blank" rel="noreferrer">{p.license}</a> : p.license}, via Wikimedia Commons
                 </li>
               ))}
@@ -302,7 +336,7 @@ export function Chat() {
                   ) : (
                     m.text && <p className="msg__text">{m.text}</p>
                   )}
-                  {m.surface && <SurfaceView surface={m.surface} onAction={onAction} visitorId={visitorId} disabled={busy} />}
+                  {m.surface && <SurfaceView surface={m.surface} onAction={onAction} visitorId={visitorId} disabled={busy} bookedQuotes={bookedQuotes} onBooked={(quoteRef, bookingRef) => setBookedQuotes((prev) => ({ ...prev, [quoteRef]: bookingRef ?? "" }))} />}
                   {m.traceUrl && <a className="trace-link" href={m.traceUrl} target="_blank" rel="noreferrer">View trace</a>}
                 </div>
               </div>

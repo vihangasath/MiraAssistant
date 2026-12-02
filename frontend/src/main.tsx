@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { applyBrandPack, storage } from "./brand";
 import { Chat } from "./chat/Chat";
+import { TourGallery } from "./gallery/TourGallery";
 import { Staff } from "./staff/Staff";
 import { Login } from "./staff/Login";
 import "./theme.css";
@@ -46,13 +47,16 @@ function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const navigate = (to: string) => { window.history.pushState({}, "", to); setPath(to); };
+  const [pendingText, setPendingText] = useState<string | null>(null); // e.g. "book this tour" from a gallery
   const isStaffSession = session === "staff" && !!store.get("mira.staff_token");
   // Everyone goes through the login page first.
-  const page = !session ? "login" : path.startsWith("/staff") ? (isStaffSession ? "staff" : "chat") : path.startsWith("/login") ? "login" : "chat";
+  const tourId = path.match(/^\/tours\/(T\d+)\/?$/i)?.[1]?.toUpperCase();
+  const page = !session ? "login" : path.startsWith("/staff") ? (isStaffSession ? "staff" : "chat") : path.startsWith("/login") ? "login"
+    : tourId && !isStaffSession ? "tour" : "chat";
   useEffect(() => {
-    const want = page === "login" ? "/login" : page === "staff" ? "/staff" : "/";
+    const want = page === "login" ? "/login" : page === "staff" ? "/staff" : page === "tour" ? `/tours/${tourId}` : "/";
     if (window.location.pathname !== want) window.history.replaceState({}, "", want);
-  }, [page]);
+  }, [page, tourId]);
   const signIn = (kind: "traveller" | "staff") => { store.set("mira.session", kind); setSession(kind); navigate(kind === "staff" ? "/staff" : "/"); };
   const signOut = () => { store.remove("mira.session"); store.remove("mira.staff_token"); setSession(null); navigate("/login"); };
   return (
@@ -78,7 +82,13 @@ function App() {
           </button>
         )}
       </nav>
-      {page === "login" ? <Login onSignIn={signIn} /> : page === "staff" ? <Staff onSignOut={signOut} /> : <Chat />}
+      {page === "login" ? <Login onSignIn={signIn} />
+        : page === "staff" ? <Staff onSignOut={signOut} />
+        : page === "tour" && tourId ? (
+          <TourGallery tourId={tourId} onBack={() => navigate("/#tours")}
+            onBook={(title) => { setPendingText(`I'd like to book the ${title}.`); navigate("/"); }} />
+        )
+        : <Chat initialText={pendingText} onInitialSent={() => setPendingText(null)} onOpenTour={(id) => navigate(`/tours/${id}`)} />}
     </div>
   );
 }

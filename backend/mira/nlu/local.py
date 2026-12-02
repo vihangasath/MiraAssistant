@@ -19,6 +19,8 @@ CONFIDENCE = 0.5
 # Intents whose slots the rules can fill completely. custom_trip / service_request / other need free-text
 # understanding (what service? what kind of trip?), so they always go to the LLM.
 LOCAL_INTENTS = {"greeting", "quote", "tour_info", "general_question", "off_topic", "prompt_injection", "update_party", "booking"}
+# "the Mirissa beach stay", "the Yala wildlife tour": the traveller names a product we could not match to one tour.
+_NAMED_PRODUCT = re.compile(r"\bthe\b[^.?!,]{0,40}?\b(tour|stay|package|trip|holiday|safari|walk|excursion)s?\b", re.I)
 _ANAPHORA = re.compile(r"\b(it|that|this|those|these|them|the (first|second|third|last|other|same|cheaper|previous) one|that one|the one|instead|actually|also|too)\b", re.I)
 
 
@@ -47,6 +49,9 @@ def understand_locally(text: str, has_history: bool, published: set[str], tour_c
     if has_history and label in ("tour_info", "general_question", "quote", "booking") and _ANAPHORA.search(text) \
             and not ex.tour_id and label != "booking":
         return LocalResult(None, "refers to an earlier turn", label, prob)
+    if label in ("quote", "booking") and not ex.tour_id and _NAMED_PRODUCT.search(text):
+        # Pricing without a tour would only show suggestions, and a tour with missing rates would never be flagged.
+        return LocalResult(None, "names a tour the rules could not match", label, prob)
     if label == "update_party" and ex.adults is None and ex.child_ages is None and not ex.start_date:
         return LocalResult(None, "party change without numbers", label, prob)
     if label == "quote" and not ex.wants_price and not (ex.tour_id or ex.adults or ex.start_date):

@@ -41,10 +41,30 @@ CREATE TABLE IF NOT EXISTS enquiries (
     staff_quote TEXT,                -- full cost breakdown, staff only
     flag_reasons TEXT,               -- JSON list for needs_specialist
     trace_id TEXT,
-    status TEXT NOT NULL,            -- new | needs_specialist | contacted | booked | payment_failed | closed
+    status TEXT NOT NULL,            -- see mira.workflow.STATUSES
     notes TEXT NOT NULL DEFAULT '',
     contact TEXT,                    -- PII: only from the booking form
-    booking_ref TEXT
+    booking_ref TEXT,
+    assigned_to TEXT                 -- staff member handling it
+);
+CREATE TABLE IF NOT EXISTS enquiry_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    enquiry_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    author TEXT NOT NULL,
+    text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS emails (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    enquiry_id TEXT,
+    to_name TEXT,
+    to_email TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    template TEXT,
+    sent_by TEXT NOT NULL,
+    delivery TEXT NOT NULL           -- outbox (simulated, saved here only) | smtp
 );
 CREATE TABLE IF NOT EXISTS staff_users (
     id TEXT PRIMARY KEY,
@@ -98,6 +118,9 @@ class Store:
         self._lock = threading.Lock()
         with self._conn() as c:
             c.executescript(SCHEMA)
+            cols = {r["name"] for r in c.execute("PRAGMA table_info(enquiries)")}
+            if "assigned_to" not in cols:   # databases created before the staff workflow
+                c.execute("ALTER TABLE enquiries ADD COLUMN assigned_to TEXT")
             for uid, name, role, token in DEMO_STAFF:
                 c.execute("INSERT OR IGNORE INTO staff_users(id,name,role,token) VALUES (?,?,?,?)", (uid, name, role, token))
 
@@ -161,7 +184,7 @@ class Store:
         return [self._enquiry_row(r) for r in rows]
 
     def update_enquiry(self, enquiry_id: str, **fields) -> None:
-        allowed = {"status", "notes", "contact", "booking_ref"}
+        allowed = {"status", "notes", "contact", "booking_ref", "assigned_to"}
         sets = {k: (json.dumps(v) if k == "contact" and v is not None else v) for k, v in fields.items() if k in allowed}
         if not sets:
             return
@@ -194,6 +217,46 @@ class Store:
     def audit_log(self, limit: int = 100) -> list[dict]:
         with self._conn() as c:
             return [dict(r) for r in c.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))]
+
+    def audit_for(self, target: str) -> list[dict]:
+        with self._conn() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM audit_log WHERE target=? ORDER BY id", (target,))]
+
+    # ------------------------------------------------------------ enquiry notes and e-mails
+    def add_note(self, enquiry_id: str, author: str, text: str) -> dict:
+        with self._conn() as c:
+            cur = c.execute("INSERT INTO enquiry_notes(enquiry_id,at,author,text) VALUES (?,?,?,?)",
+                            (enquiry_id, _now(), author, text))
+            return dict(c.execute("SELECT * FROM enquiry_notes WHERE id=?", (cur.lastrowid,)).fetchone())
+
+    def notes_for(self, enquiry_id: str) -> list[dict]:
+        with self._conn() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM enquiry_notes WHERE enquiry_id=? ORDER BY id", (enquiry_id,))]
+
+    def record_email(self, *, enquiry_id: str | None, to_name: str | None, to_email: str, subject: str, body: str,
+                     template: str | None, sent_by: str, delivery: str) -> dict:
+        email_id = _new_id("MAIL")
+        with self._conn() as c:
+            c.execute("INSERT INTO emails(id,at,enquiry_id,to_name,to_email,subject,body,template,sent_by,delivery) "
+                      "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (email_id, _now(), enquiry_id, to_name, to_email, subject, body, template, sent_by, delivery))
+            return dict(c.execute("SELECT * FROM emails WHERE id=?", (email_id,)).fetchone())
+
+    def emails(self, enquiry_id: str | None = None, limit: int = 200) -> list[dict]:
+        with self._conn() as c:
+            if enquiry_id:
+                rows = c.execute("SELECT * FROM emails WHERE enquiry_id=? ORDER BY at", (enquiry_id,))
+            else:
+                rows = c.execute("SELECT * FROM emails ORDER BY at DESC LIMIT ?", (limit,))
+            return [dict(r) for r in rows]
+
+    def email_counts(self) -> dict[str, int]:
+        with self._conn() as c:
+            return {r[0]: r[1] for r in c.execute("SELECT enquiry_id, COUNT(*) FROM emails GROUP BY enquiry_id")}
+
+    def note_counts(self) -> dict[str, int]:
+        with self._conn() as c:
+            return {r[0]: r[1] for r in c.execute("SELECT enquiry_id, COUNT(*) FROM enquiry_notes GROUP BY enquiry_id")}
 
     # ------------------------------------------------------------ content drafts
     def create_draft(self, *, created_by: str, command: str, doc_id: str, title: str, markdown: str,
